@@ -8,9 +8,9 @@ Read the full guide: [Text Normalization in Python](https://muhammadrauf.com/tex
 
 ## Features
 
-- Unicode flattening with `unicodedata.normalize("NFKD", text)`, then ASCII encoding with errors ignored, so `Café` becomes `cafe` after lowercasing and the ligature in `ﬁle` becomes `file`.
+- Unicode flattening with `unicodedata.normalize("NFKD", text)`, so `Café` becomes `cafe` after lowercasing and the ligature in `ﬁle` becomes `file`. Letters NFKD cannot decompose are mapped first, so `straße` becomes `strasse`, `Æsop` becomes `aesop` and `Łódź` becomes `lodz` instead of losing letters. Typographic punctuation becomes its ASCII equivalent, so curly quotes, an em dash and an ellipsis behave like `"`, `-` and `...`.
 - Optional lowercasing with the `lowercase` flag, on by default.
-- Optional ASCII punctuation stripping with `str.translate` and a translation table built once in the constructor from `string.punctuation`.
+- Optional ASCII punctuation stripping that never joins words: punctuation becomes a space, so `hello,world` and `well-known` stay two words. An apostrophe between letters is deleted (`don't` becomes `dont`) and a dot or comma between digits is kept (`3.14` and `1,000` stay intact).
 - Whitespace collapsing with the regular expression `\s+`, so spaces, tabs, and newlines become one space and the ends are trimmed.
 - Safe input handling: `None` returns an empty string and other non-string values are converted with `str()`, so `12345` becomes `"12345"`.
 - No runtime dependencies. `requirements.txt` only pins `pytest==8.0.0` for tests.
@@ -45,6 +45,7 @@ Normalizing texts:
 Raw: 'Café au lait is very good!' -> Normalized: 'cafe au lait is very good'
 Raw: 'This    has\n\n\ttoo much   whitespace.' -> Normalized: 'this has too much whitespace'
 Raw: 'Hello, World! How are you doing today??' -> Normalized: 'hello world how are you doing today'
+Raw: 'Well-known words–like straße–stay readable.' -> Normalized: 'well known words like strasse stay readable'
 ```
 
 Use it in your own code from the repository root:
@@ -65,9 +66,9 @@ print(gentle.normalize("HELLO, World!"))
 
 `TextNormalizer.normalize` runs four steps in a fixed order:
 
-1. Unicode normalization: NFKD decomposition, then ASCII encoding that drops characters with no ASCII form.
+1. Unicode normalization: special letters and typographic punctuation are mapped to ASCII first, then NFKD decomposition drops accents. A remaining punctuation mark, symbol, separator or control character becomes a space so words are never glued together, while letters with no ASCII form are dropped.
 2. Lowercasing, only when `lowercase=True`.
-3. Punctuation removal, only when `strip_punctuation=True`. Only ASCII punctuation in `string.punctuation` is removed.
+3. Punctuation removal, only when `strip_punctuation=True`. ASCII punctuation in `string.punctuation` becomes a space, except an apostrophe between letters, which is deleted, and a dot or comma between digits, which is kept.
 4. Whitespace collapsing and trimming, always.
 
 ## Testing
@@ -78,13 +79,13 @@ The test file uses `unittest`, so it runs without installing anything:
 python -m unittest discover -s tests -v
 ```
 
-Checked on 27 December 2026: 5 tests ran and passed, covering Unicode normalization, whitespace collapsing, punctuation stripping, disabled flags, and non-string input. With pytest installed, `pytest tests/` runs the same file.
+Checked on 2 January 2027: 11 tests ran and passed, covering Unicode normalization, whitespace collapsing, punctuation stripping, disabled flags, non-string input, punctuation never joining words, apostrophes and decimal numbers, letters without an ASCII decomposition, typographic punctuation, and invisible or control characters. With pytest installed, `pytest tests/` runs the same file.
 
 ## Limitations
 
-- This is ASCII flattening, not transliteration. Characters with no ASCII decomposition are deleted, for example Chinese characters disappear instead of becoming pinyin.
-- Punctuation is deleted, not replaced with a space. `don't` becomes `dont` and `10/10` becomes `1010`. Check whether that hurts your task before using it for sentiment or number heavy text.
-- Only ASCII punctuation is stripped. Symbols outside `string.punctuation` that survive the ASCII step are not handled separately.
+- This is mostly ASCII flattening, not full transliteration. A small set of Latin letters is mapped (`ß`, `æ`, `œ`, `ø`, `ł` and similar), but other characters with no ASCII decomposition are deleted, for example Chinese characters disappear instead of becoming pinyin.
+- Punctuation becomes a space, so `10/10` becomes `10 10` and an email address or URL breaks into separate words. Only an apostrophe between letters is deleted and only a dot or comma between digits is kept. Check whether that hurts your task before using it for sentiment or number heavy text.
+- Symbols with no ASCII equivalent, such as a currency sign or emoji, become a space. They keep the word boundary but carry no meaning into the output.
 - No stemming, lemmatization, stop word removal, contraction expansion, HTML removal, or URL removal. It is one preprocessing step, not a full NLP pipeline.
 - Lowercasing uses `str.lower()`, not `str.casefold()`, so special case folding rules are not applied.
 - Transformer models such as BERT usually expect their own tokenizer handling. Aggressive normalization can remove signal those models use.
